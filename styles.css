@@ -488,6 +488,42 @@ main {
   gap: 6px;
 }
 
+.seg-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.seg-4 .seg-btn {
+  padding: 9px 4px;
+}
+
+.seg-4 .seg-title {
+  font-size: 11.5px;
+}
+
+.star-picker {
+  display: flex;
+  gap: 6px;
+}
+
+.star-btn {
+  flex: 1;
+  padding: 9px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.star-btn.active {
+  color: var(--gold);
+  border-color: rgba(255, 196, 46, 0.5);
+  background: rgba(255, 196, 46, 0.14);
+}
+
 .promo-row {
   display: flex;
   gap: 8px;

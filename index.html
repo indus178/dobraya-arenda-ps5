@@ -240,7 +240,7 @@
           Отправить заявку на бронь
         </button>
         <div style="text-align:center;font-size:11.5px;color:var(--muted);">
-          Оплата при получении · Даты закрепляются после подтверждения менеджером
+          Даты закрепляются после подтверждения · Детали оплаты уточним в переписке
         </div>
       </div>
 
@@ -248,12 +248,42 @@
       <div id="view-reviews" class="section hidden">
         <div class="hero-card" style="justify-content:space-between;">
           <div>
-            <div class="badge badge-gold" style="margin-bottom:6px;">Реальные отзывы с Авито</div>
+            <div class="badge badge-gold" style="margin-bottom:6px;">Отзывы клиентов · Авито и Telegram</div>
             <div style="font-size:26px;font-weight:900;line-height:1;">5.0 <span style="color:var(--gold);font-size:20px;">★★★★★</span></div>
             <div style="font-size:12px;color:var(--muted);margin-top:4px;">Подтверждённые сделки · Санкт-Петербург</div>
           </div>
           <img src="logo-sm.jpg" alt="Добрая аренда" class="brand-logo" style="width:56px;height:56px;" />
         </div>
+
+        <button type="button" class="btn-primary" onclick="toggleReviewForm()">✍️ Оставить свой отзыв</button>
+
+        <!-- Client Review Form -->
+        <div id="review-form-box" class="card hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="font-weight:800;font-size:14px;">Ваш отзыв об аренде</div>
+          <div class="field-group">
+            <label class="field-label">Оценка</label>
+            <div class="star-picker" id="review-stars-picker">
+              <button type="button" class="star-btn active" onclick="setReviewRating(1)">★</button>
+              <button type="button" class="star-btn active" onclick="setReviewRating(2)">★</button>
+              <button type="button" class="star-btn active" onclick="setReviewRating(3)">★</button>
+              <button type="button" class="star-btn active" onclick="setReviewRating(4)">★</button>
+              <button type="button" class="star-btn active" onclick="setReviewRating(5)">★</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rev-author">Ваше имя *</label>
+            <input id="rev-author" type="text" class="input" placeholder="Например: Алексей" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rev-text">Впечатления от аренды *</label>
+            <textarea id="rev-text" class="textarea" rows="3" placeholder="Расскажите, как прошла аренда, всё ли понравилось"></textarea>
+          </div>
+          <button type="button" id="rev-submit-btn" class="btn-primary" onclick="submitClientReview()">Отправить отзыв</button>
+        </div>
+
+        <!-- Admin pending reviews moderation (visible only to Danya & Oleg) -->
+        <div id="admin-pending-reviews" class="section hidden"></div>
+
         <div id="reviews-list" class="section"></div>
       </div>
 
@@ -318,7 +348,7 @@
           <button type="button" class="btn-secondary" style="padding:8px 10px;font-size:12px;" onclick="syncFromBackend(true)">Обновить</button>
         </div>
 
-        <div class="seg-3">
+        <div class="seg-4">
           <button type="button" id="adm-sub-orders" class="seg-btn active" onclick="setAdminSubtab('orders')">
             <div class="seg-title">Заказы</div>
           </button>
@@ -326,7 +356,10 @@
             <div class="seg-title">Игры</div>
           </button>
           <button type="button" id="adm-sub-promos" class="seg-btn" onclick="setAdminSubtab('promos')">
-            <div class="seg-title">Промокоды</div>
+            <div class="seg-title">Промо</div>
+          </button>
+          <button type="button" id="adm-sub-texts" class="seg-btn" onclick="setAdminSubtab('texts')">
+            <div class="seg-title">Тексты</div>
           </button>
         </div>
 
@@ -353,6 +386,15 @@
             <button type="button" class="btn-secondary" onclick="addPromoFromAdmin()">+ Добавить промокод</button>
           </div>
           <div id="admin-promos-list" class="section"></div>
+        </div>
+
+        <!-- Admin Message Templates Editor -->
+        <div id="admin-texts-panel" class="section hidden">
+          <div class="card" style="font-size:12px;color:var(--muted);line-height:1.5;">
+            Редактируйте тексты сообщений бота прямо здесь. Можно использовать подстановки:<br/>
+            <b style="color:var(--gold);">{имя}</b>, <b style="color:var(--gold);">{заявка}</b>, <b style="color:var(--gold);">{комплект}</b>, <b style="color:var(--gold);">{тариф}</b>, <b style="color:var(--gold);">{даты}</b>, <b style="color:var(--gold);">{сумма}</b>, <b style="color:var(--gold);">{точка}</b>, <b style="color:var(--gold);">{адрес}</b>, <b style="color:var(--gold);">{дата_возврата}</b>
+          </div>
+          <div id="admin-texts-list" class="section"></div>
         </div>
       </div>
     </main>

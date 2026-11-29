@@ -24,6 +24,44 @@ const DEFAULT_PROMOS = [
   { code: 'ИНДУС', percent: 10, active: true },
 ];
 
+const DEFAULT_TEMPLATES = [
+  {
+    key: 'welcome',
+    title: '1. Приветствие (/start)',
+    text: 'Привет, {имя}! 👋\n\nЭто Добрая аренда: прокат PlayStation 5 Slim в Санкт-Петербурге (рейтинг 5.0 на Авито).\n\n🎮 В каждом комплекте: PS5 Slim, 2 геймпада, кейс, GTA 6, FC 27, UFC 6 и 500+ игр (PS Plus Deluxe + EA Play)\n⚡ В 95% случаев без залога после быстрой проверки\n🚚 Самовывоз (м. Беговая / м. Дыбенко) или доставка по СПб\n\nНажми кнопку ниже, чтобы посмотреть свободные даты и забронировать консоль:',
+  },
+  {
+    key: 'order_created',
+    title: '2. Заявка принята (сразу после брони)',
+    text: '🎮 Заявка {заявка} принята!\n\n• {комплект} ({тариф})\n• Даты: {даты}\n• Сумма: {сумма} ₽\n\nСейчас проверим и подтвердим бронь. Сразу после подтверждения пришлём все детали!',
+  },
+  {
+    key: 'confirmed_pickup',
+    title: '3. Бронь подтверждена (Самовывоз)',
+    text: '✅ Бронь {заявка} подтверждена!\n\n🎮 {комплект} закреплён за вами\n📅 Даты: {даты}\n📍 Самовывоз ({точка}): точный адрес и детали сейчас пришлём вам в переписке!\n💰 Сумма аренды: {сумма} ₽\n\nСкоро с вами свяжется Данил (@indusD) или Олег (@Big_chel).',
+  },
+  {
+    key: 'confirmed_delivery',
+    title: '4. Бронь подтверждена (Доставка)',
+    text: '✅ Бронь {заявка} подтверждена!\n\n🎮 {комплект} закреплён за вами\n📅 Даты: {даты}\n🚚 Доставка по адресу: {адрес}\n💰 Сумма аренды: {сумма} ₽\n\nПо времени доставки и деталям с вами свяжется Данил (@indusD) или Олег (@Big_chel).',
+  },
+  {
+    key: 'return_tomorrow',
+    title: '5. Напоминание (завтра возврат в 11:00)',
+    text: '⏰ Напоминание от «Доброй аренды»\n\nПривет, {имя}! Завтра ({дата_возврата}) день возврата вашей PlayStation 5 Slim ({комплект}).\n\nЕсли хотите продлить аренду ещё на пару дней или неделю, напишите нам: @indusD или @Big_chel 🎮',
+  },
+  {
+    key: 'cancelled',
+    title: '6. Заявка отменена',
+    text: '❌ Заявка {заявка} отменена. Если нужно подобрать другие даты или комплект, просто откройте приложение снова или напишите @indusD.',
+  },
+  {
+    key: 'done',
+    title: '7. Аренда завершена (запрос отзыва)',
+    text: '🙌 Спасибо, что выбрали «Добрую аренду»! Будем рады видеть вас снова.\n\nЕсли всё понравилось, оставьте, пожалуйста, пару слов в отзыве по кнопке ниже 👇',
+  },
+];
+
 /**
  * Расчёт стоимости аренды для любого количества дней (от 2 суток).
  * Ставки доп. дней с авто-капом по следующему тарифу:
@@ -134,6 +172,10 @@ const state = {
 
   promos: loadLocal('dobryi_promos', DEFAULT_PROMOS),
   appliedPromo: null, // { code, percent }
+
+  templates: loadLocal('dobryi_templates', DEFAULT_TEMPLATES),
+  clientReviews: loadLocal('dobryi_client_reviews', []), // отзывы из бота (approved + pending для админа)
+  reviewRating: 5,
 
   kits: loadLocal('dobryi_kits', DEFAULT_KITS),
   orders: loadLocal('dobryi_orders', buildDemoOrders()),
@@ -291,6 +333,16 @@ function init() {
     document.getElementById('nav-admin').classList.remove('hidden');
     renderAdmin();
   }
+  // Поддержка прямой ссылки ?tab=reviews (например из кнопки «Оставить отзыв»)
+  const params = new URLSearchParams(window.location.search);
+  const startTab = params.get('tab');
+  if (startTab && ['book', 'reviews', 'contacts', 'admin'].includes(startTab)) {
+    switchTab(startTab);
+    if (startTab === 'reviews') {
+      const box = document.getElementById('review-form-box');
+      if (box) box.classList.remove('hidden');
+    }
+  }
   if (CONFIG.API_URL) {
     syncFromBackend(false);
   }
@@ -307,8 +359,10 @@ function initTelegram() {
     state.tgUser = u;
     const nameEl = document.getElementById('client-name');
     const nickEl = document.getElementById('client-tg');
+    const revAuthorEl = document.getElementById('rev-author');
     if (!nameEl.value && u.first_name) nameEl.value = u.first_name;
     if (!nickEl.value && u.username) nickEl.value = '@' + u.username;
+    if (revAuthorEl && !revAuthorEl.value && u.first_name) revAuthorEl.value = u.first_name;
 
     if (CONFIG.ADMIN_IDS.includes(Number(u.id))) {
       state.isAdmin = true;
@@ -1033,18 +1087,133 @@ async function submitBooking() {
 }
 
 /* ---------- Reviews ---------- */
+function toggleReviewForm() {
+  const box = document.getElementById('review-form-box');
+  box.classList.toggle('hidden');
+  if (!box.classList.contains('hidden')) {
+    const revAuthorEl = document.getElementById('rev-author');
+    const clientNameEl = document.getElementById('client-name');
+    if (revAuthorEl && !revAuthorEl.value && clientNameEl && clientNameEl.value) {
+      revAuthorEl.value = clientNameEl.value;
+    }
+  }
+}
+
+function setReviewRating(stars) {
+  state.reviewRating = stars;
+  const btns = document.querySelectorAll('#review-stars-picker .star-btn');
+  btns.forEach((b, idx) => b.classList.toggle('active', idx < stars));
+}
+
+async function submitClientReview() {
+  const author = (document.getElementById('rev-author').value || '').trim();
+  const text = (document.getElementById('rev-text').value || '').trim();
+  if (!author) return showToast('Укажите ваше имя');
+  if (text.length < 5) return showToast('Напишите хотя бы пару слов в отзыве');
+
+  const btn = document.getElementById('rev-submit-btn');
+  btn.disabled = true;
+  btn.textContent = 'Отправляем...';
+
+  const review = {
+    id: 'REV-' + String(Math.floor(1000 + Math.random() * 9000)),
+    author,
+    rating: state.reviewRating,
+    text,
+    date: new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }),
+    tag: 'Отзыв в Telegram-боте',
+    status: 'pending',
+    tgNick: state.tgUser && state.tgUser.username ? '@' + state.tgUser.username : '',
+    tgUserId: state.tgUser ? state.tgUser.id : '',
+  };
+
+  try {
+    if (CONFIG.API_URL) {
+      await fetch(CONFIG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'createReview', review }),
+      });
+    }
+    state.clientReviews.unshift(review);
+    saveLocal('dobryi_client_reviews', state.clientReviews);
+    document.getElementById('rev-text').value = '';
+    document.getElementById('review-form-box').classList.add('hidden');
+    renderReviews();
+    showToast('Спасибо за отзыв! После быстрой проверки он появится на странице.');
+  } catch (_) {
+    showToast('Не удалось отправить отзыв, попробуйте ещё раз');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Отправить отзыв';
+  }
+}
+
+async function moderateReview(reviewId, newStatus) {
+  const rev = state.clientReviews.find(r => r.id === reviewId);
+  if (!rev) return;
+  rev.status = newStatus;
+  saveLocal('dobryi_client_reviews', state.clientReviews);
+  renderReviews();
+  showToast(newStatus === 'approved' ? 'Отзыв опубликован!' : 'Отзыв скрыт');
+
+  if (CONFIG.API_URL) {
+    try {
+      await fetch(CONFIG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'moderateReview',
+          reviewId,
+          status: newStatus,
+          adminId: state.tgUser ? state.tgUser.id : 0,
+        }),
+      });
+    } catch (_) {}
+  }
+}
+
 function renderReviews() {
+  // 1. Блок модерации новых отзывов (видят только Даня и Олег)
+  const pendingBox = document.getElementById('admin-pending-reviews');
+  const pending = state.isAdmin ? state.clientReviews.filter(r => r.status === 'pending') : [];
+  if (pending.length) {
+    pendingBox.classList.remove('hidden');
+    pendingBox.innerHTML = `<div class="section-title">На проверке (${pending.length})</div>` +
+      pending.map(r => `
+        <div class="order-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="status-pill st-new">● Новый отзыв</span>
+            <span class="review-stars">${'★'.repeat(r.rating || 5)}</span>
+          </div>
+          <div style="font-weight:800;font-size:13.5px;">${escapeHtml(r.author)} ${r.tgNick ? escapeHtml(r.tgNick) : ''}</div>
+          <p class="review-text">${escapeHtml(r.text)}</p>
+          <div class="admin-actions">
+            <button type="button" class="act-btn ok" onclick="moderateReview('${r.id}','approved')">Опубликовать</button>
+            <button type="button" class="act-btn danger" onclick="moderateReview('${r.id}','hidden')">Скрыть</button>
+          </div>
+        </div>
+      `).join('');
+  } else {
+    pendingBox.classList.add('hidden');
+    pendingBox.innerHTML = '';
+  }
+
+  // 2. Опубликованные отзывы из бота + отзывы с Авито
+  const approvedFromBot = state.clientReviews.filter(r => r.status === 'approved');
+  const allPublished = [...approvedFromBot, ...REVIEWS];
+
   const el = document.getElementById('reviews-list');
-  el.innerHTML = REVIEWS.map(r => `
+  el.innerHTML = allPublished.map(r => `
     <div class="review-card">
       <div class="review-head">
         <div>
           <div class="review-author">${escapeHtml(r.author)}</div>
-          <div class="review-tag">${escapeHtml(r.tag)}</div>
+          <div class="review-tag">${escapeHtml(r.tag || 'Отзыв клиента')}</div>
         </div>
         <div style="text-align:right;">
-          <div class="review-stars">★★★★★</div>
-          <div class="review-date">${escapeHtml(r.date)}</div>
+          <div class="review-stars">${'★'.repeat(Number(r.rating || 5))}</div>
+          <div class="review-date">${escapeHtml(r.date || '')}</div>
         </div>
       </div>
       <p class="review-text">${escapeHtml(r.text)}</p>
@@ -1055,12 +1224,51 @@ function renderReviews() {
 /* ---------- Admin Panel ---------- */
 function setAdminSubtab(sub) {
   state.adminSubtab = sub;
-  ['orders', 'kits', 'promos'].forEach(t => {
+  ['orders', 'kits', 'promos', 'texts'].forEach(t => {
     document.getElementById('adm-sub-' + t).classList.toggle('active', sub === t);
     document.getElementById('admin-' + t + '-panel').classList.toggle('hidden', sub !== t);
   });
   if (sub === 'kits') renderAdminKits();
   if (sub === 'promos') renderAdminPromos();
+  if (sub === 'texts') renderAdminTexts();
+}
+
+function renderAdminTexts() {
+  const box = document.getElementById('admin-texts-list');
+  box.innerHTML = state.templates.map(tpl => `
+    <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="font-weight:800;font-size:13.5px;">${escapeHtml(tpl.title)}</div>
+      <textarea id="tpl-text-${tpl.key}" class="textarea" rows="5">${escapeHtml(tpl.text)}</textarea>
+      <button type="button" class="btn-secondary" onclick="saveTemplateFromAdmin('${tpl.key}')">Сохранить текст</button>
+    </div>
+  `).join('');
+}
+
+async function saveTemplateFromAdmin(key) {
+  const el = document.getElementById(`tpl-text-${key}`);
+  if (!el) return;
+  const text = el.value.trim();
+  if (!text) return showToast('Текст не может быть пустым');
+
+  const tpl = state.templates.find(t => t.key === key);
+  if (tpl) tpl.text = text;
+  saveLocal('dobryi_templates', state.templates);
+  showToast('Текст сообщения обновлён');
+
+  if (CONFIG.API_URL) {
+    try {
+      await fetch(CONFIG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'saveTemplate',
+          key,
+          text,
+          adminId: state.tgUser ? state.tgUser.id : 0,
+        }),
+      });
+    } catch (_) {}
+  }
 }
 
 function renderAdminPromos() {
@@ -1305,6 +1513,14 @@ async function syncFromBackend(showNotice) {
         state.promos = data.promos;
         saveLocal('dobryi_promos', state.promos);
       }
+      if (Array.isArray(data.templates) && data.templates.length) {
+        state.templates = data.templates;
+        saveLocal('dobryi_templates', state.templates);
+      }
+      if (Array.isArray(data.reviews)) {
+        state.clientReviews = data.reviews;
+        saveLocal('dobryi_client_reviews', state.clientReviews);
+      }
       if (Array.isArray(data.journalBusy)) {
         state.journalBusy = data.journalBusy;
       }
@@ -1314,6 +1530,7 @@ async function syncFromBackend(showNotice) {
       }
       renderKits();
       renderCalendar();
+      renderReviews();
       if (state.isAdmin) renderAdmin();
       if (showNotice) showToast('Синхронизировано с Google-таблицей');
     }
