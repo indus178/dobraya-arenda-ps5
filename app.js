@@ -13,14 +13,15 @@ const CONFIG = {
   ALLOW_BROWSER_ADMIN_PREVIEW: false,
 };
 
-const TARIFFS = [
-  { id: '2days',   label: '2 суток',    sub: 'Минимальный срок', days: 2,  price: 3500 },
-  { id: 'weekend', label: 'Выходные',   sub: 'Пт – Вс (3 дня)',  days: 3,  price: 4700 },
-  { id: '1week',   label: '1 неделя',   sub: '7 дней',           days: 7,  price: 8200 },
-  { id: '2weeks',  label: '2 недели',   sub: '14 дней',          days: 14, price: 12300 },
-  { id: '1month',  label: '1 месяц',    sub: '30 дней',          days: 30, price: 20000 },
-  { id: 'custom',  label: 'Свой срок',  sub: 'Даты в календаре', days: 0,  price: 0 },
+const DEFAULT_TARIFFS = [
+  { id: '2days',   label: '2 суток',    sub: 'Минимальный срок', days: 2,  price: 3500,  active: true },
+  { id: 'weekend', label: 'Выходные',   sub: 'Пт – Вс (3 дня)',  days: 3,  price: 4700,  active: true },
+  { id: '1week',   label: '1 неделя',   sub: '7 дней',           days: 7,  price: 8200,  active: true },
+  { id: '2weeks',  label: '2 недели',   sub: '14 дней',          days: 14, price: 12300, active: true },
+  { id: '1month',  label: '1 месяц',    sub: '30 дней',          days: 30, price: 20000, active: true },
 ];
+
+const CUSTOM_TARIFF_TILE = { id: 'custom', label: 'Свой срок', sub: 'Даты в календаре', days: 0, price: 0, active: true };
 
 const DEFAULT_PROMOS = [
   { code: 'ИНДУС', percent: 10, active: true },
@@ -65,29 +66,51 @@ const DEFAULT_TEMPLATES = [
 ];
 
 /**
- * Расчёт стоимости аренды для любого количества дней (от 2 суток).
- * Ставки доп. дней с авто-капом по следующему тарифу:
- * - 2 дн = 3 500 ₽
- * - 3 дн = 4 700 ₽
- * - 4–6 дн = 4 700 + (дн - 3) * 1 000 ₽ (не дороже 8 200 ₽)
- * - 7 дн = 8 200 ₽
- * - 8–13 дн = 8 200 + (дн - 7) * 700 ₽ (не дороже 12 300 ₽)
- * - 14 дн = 12 300 ₽
- * - 15–29 дн = 12 300 + (дн - 14) * 550 ₽ (не дороже 20 000 ₽)
- * - 30 дн = 20 000 ₽
- * - 31+ дн = 20 000 + (дн - 30) * 650 ₽
+ * Полностью автоматический расчёт стоимости аренды для ЛЮБОГО числа дней
+ * на основе актуальной сетки активных тарифов (из Google-таблицы / админки).
+ * - Совпадает с точным тарифом -> берёт его цену.
+ * - Между двумя соседними тарифами -> плавная линейная интерполяция с округлением до 100 ₽
+ *   и защитой (никогда не дороже следующего тарифа и не дешевле предыдущего).
+ * - Выше максимального тарифа -> +средняя ставка последнего тарифа за каждый доп. день.
  */
+function getActiveTariffPresets() {
+  const list = (state && Array.isArray(state.tariffs) && state.tariffs.length ? state.tariffs : DEFAULT_TARIFFS)
+    .filter(t => t.active !== false && Number(t.days) > 0 && Number(t.price) > 0)
+    .slice()
+    .sort((a, b) => Number(a.days) - Number(b.days));
+  return list.length ? list : DEFAULT_TARIFFS;
+}
+
+function getMinRentalDays() {
+  const active = getActiveTariffPresets();
+  return Math.max(1, Number(active[0].days) || 2);
+}
+
 function calculateRentalPrice(days) {
-  const d = Math.max(2, Number(days) || 2);
-  if (d === 2) return 3500;
-  if (d === 3) return 4700;
-  if (d < 7)   return Math.min(8200, 4700 + (d - 3) * 1000);
-  if (d === 7) return 8200;
-  if (d < 14)  return Math.min(12300, 8200 + (d - 7) * 700);
-  if (d === 14) return 12300;
-  if (d < 30)  return Math.min(20000, 12300 + (d - 14) * 550);
-  if (d === 30) return 20000;
-  return 20000 + (d - 30) * 650;
+  const pts = getActiveTariffPresets();
+  const minDays = Number(pts[0].days);
+  const d = Math.max(minDays, Number(days) || minDays);
+
+  // Точное попадание в тариф
+  const exact = pts.find(p => Number(p.days) === d);
+  if (exact) return Number(exact.price);
+
+  // Между двумя соседними тарифами
+  for (let i = 0; i < pts.length - 1; i++) {
+    const low = pts[i];
+    const high = pts[i + 1];
+    if (d > Number(low.days) && d < Number(high.days)) {
+      const step = (Number(high.price) - Number(low.price)) / (Number(high.days) - Number(low.days));
+      const raw = Number(low.price) + step * (d - Number(low.days));
+      const rounded = Math.round(raw / 100) * 100;
+      return Math.min(Number(high.price), Math.max(Number(low.price), rounded));
+    }
+  }
+
+  // Больше максимального тарифа
+  const last = pts[pts.length - 1];
+  const dailyRate = Math.max(100, Math.round((Number(last.price) / Number(last.days)) / 50) * 50);
+  return Number(last.price) + dailyRate * (d - Number(last.days));
 }
 
 function daysBetweenISO(startIso, endIso) {
@@ -175,6 +198,7 @@ const state = {
   promos: loadLocal('dobryi_promos', DEFAULT_PROMOS),
   appliedPromo: null, // { code, percent }
 
+  tariffs: loadLocal('dobryi_tariffs', DEFAULT_TARIFFS),
   templates: loadLocal('dobryi_templates', DEFAULT_TEMPLATES),
   clientReviews: loadLocal('dobryi_client_reviews', []), // отзывы из бота (approved + pending для админа)
   reviewRating: 5,
@@ -389,8 +413,9 @@ function switchTab(tab) {
 
 /* ---------- Tariffs ---------- */
 function getSelectedTariff() {
+  const minDays = getMinRentalDays();
   if (state.tariffId === 'custom') {
-    const days = state.customDays >= 2 ? state.customDays : 0;
+    const days = state.customDays >= minDays ? state.customDays : 0;
     return {
       id: 'custom',
       label: days ? `Свой срок (${pluralDays(days)})` : 'Свой срок',
@@ -398,27 +423,35 @@ function getSelectedTariff() {
       price: days ? calculateRentalPrice(days) : 0,
     };
   }
-  return TARIFFS.find(t => t.id === state.tariffId) || TARIFFS[0];
+  const presets = getActiveTariffPresets();
+  return presets.find(t => t.id === state.tariffId) || presets[0];
 }
 
 function renderTariffs() {
   const grid = document.getElementById('tariff-grid');
-  grid.innerHTML = TARIFFS.map(t => {
+  const presets = getActiveTariffPresets();
+  const minDays = getMinRentalDays();
+  if (state.tariffId !== 'custom' && !presets.some(t => t.id === state.tariffId)) {
+    state.tariffId = presets[0].id;
+  }
+  const tiles = [...presets, CUSTOM_TARIFF_TILE];
+
+  grid.innerHTML = tiles.map(t => {
     const priceText = t.id === 'custom'
-      ? (state.tariffId === 'custom' && state.customDays >= 2 ? `${calculateRentalPrice(state.customDays).toLocaleString('ru-RU')} ₽` : 'от 2 суток')
-      : `${t.price.toLocaleString('ru-RU')} ₽`;
+      ? (state.tariffId === 'custom' && state.customDays >= minDays ? `${calculateRentalPrice(state.customDays).toLocaleString('ru-RU')} ₽` : `от ${pluralDays(minDays)}`)
+      : `${Number(t.price).toLocaleString('ru-RU')} ₽`;
     return `
       <button type="button" class="tariff-card ${t.id === state.tariffId ? 'active' : ''}"
-              onclick="selectTariff('${t.id}')">
-        <div class="tariff-name">${t.label}</div>
-        <div class="tariff-sub">${t.sub}</div>
+              onclick="selectTariff('${escapeHtml(t.id)}')">
+        <div class="tariff-name">${escapeHtml(t.label)}</div>
+        <div class="tariff-sub">${escapeHtml(t.sub || pluralDays(t.days))}</div>
         <div class="tariff-price">${priceText}</div>
       </button>
     `;
   }).join('');
   const cur = getSelectedTariff();
   document.getElementById('selected-tariff-label').textContent =
-    cur.price > 0 ? `${cur.label} · ${cur.price.toLocaleString('ru-RU')} ₽` : 'Выберите 2 даты ниже';
+    cur.price > 0 ? `${cur.label} · ${Number(cur.price).toLocaleString('ru-RU')} ₽` : 'Выберите 2 даты ниже';
 }
 
 function selectTariff(id) {
@@ -428,7 +461,7 @@ function selectTariff(id) {
     state.customDays = 0;
     state.endDate = null;
   } else {
-    const preset = TARIFFS.find(t => t.id === id);
+    const preset = getActiveTariffPresets().find(t => t.id === id);
     if (state.startDate && preset) {
       if (isRangeFree(state.kitId, state.startDate, preset.days)) {
         state.endDate = addDaysISO(state.startDate, preset.days);
@@ -559,23 +592,25 @@ function renderCalendar() {
 
   const lbl = document.getElementById('selected-dates-label');
   const hint = document.getElementById('cal-hint-bar');
+  const minDays = getMinRentalDays();
   if (state.startDate && state.endDate) {
     const days = daysBetweenISO(state.startDate, state.endDate);
     lbl.textContent = `${formatRuDate(state.startDate)} – ${formatRuDate(state.endDate)} (${pluralDays(days)})`;
     hint.textContent = 'Кликните другую дату после старта, чтобы изменить дату возврата, или дату раньше — чтобы выбрать заново';
   } else if (state.startDate) {
     lbl.textContent = `Старт: ${formatRuDate(state.startDate)} → выберите возврат`;
-    hint.textContent = 'Теперь нажмите дату возврата в календаре (минимум 2 суток)';
+    hint.textContent = `Теперь нажмите дату возврата в календаре (минимум ${pluralDays(minDays)})`;
   } else {
     lbl.textContent = 'Выберите дату';
     hint.textContent = state.tariffId === 'custom'
-      ? 'Нажмите дату начала, затем дату возврата (минимум 2 суток)'
+      ? `Нажмите дату начала, затем дату возврата (минимум ${pluralDays(minDays)})`
       : 'Нажмите дату начала (или кликните 2-ю дату позже, чтобы задать свой срок)';
   }
 }
 
 function pickDate(iso) {
   document.getElementById('cal-alt-box').classList.add('hidden');
+  const minDays = getMinRentalDays();
 
   // Режим «Свой срок» (либо клиент уточняет дату возврата вторым кликом!)
   if (state.tariffId === 'custom') {
@@ -593,8 +628,8 @@ function pickDate(iso) {
     }
 
     const diff = daysBetweenISO(state.startDate, iso);
-    if (diff < 2) {
-      return showToast('Минимальный срок аренды — 2 суток');
+    if (diff < minDays) {
+      return showToast(`Минимальный срок аренды — ${pluralDays(minDays)}`);
     }
     if (!isRangeFree(state.kitId, state.startDate, diff)) {
       checkAlternatives(state.startDate, diff);
@@ -612,13 +647,12 @@ function pickDate(iso) {
   // Если старт уже выбран и клиент кликает дату позже старта -> удобно переводим в «Свой срок»!
   if (state.startDate && iso > state.startDate) {
     const diff = daysBetweenISO(state.startDate, iso);
-    if (diff >= 2 && diff !== getSelectedTariff().days) {
+    if (diff >= minDays && diff !== Number(getSelectedTariff().days)) {
       if (!isRangeFree(state.kitId, state.startDate, diff)) {
         checkAlternatives(state.startDate, diff);
         return showToast(`Комплект №${state.kitId} занят на ${pluralDays(diff)}`);
       }
-      // Если срок совпал с готовым тарифом (2, 3, 7, 14, 30) — подставим его красиво, иначе 'custom'
-      const matchingPreset = TARIFFS.find(t => t.id !== 'custom' && t.days === diff);
+      const matchingPreset = getActiveTariffPresets().find(t => Number(t.days) === diff);
       if (matchingPreset) {
         state.tariffId = matchingPreset.id;
       } else {
@@ -975,7 +1009,7 @@ async function submitBooking() {
   const tgNick = document.getElementById('client-tg').value.trim();
   const consent = document.getElementById('consent-check').checked;
 
-  if (!state.startDate || !state.endDate || tariff.days < 2) {
+  if (!state.startDate || !state.endDate || tariff.days < getMinRentalDays()) {
     return showToast('Выберите даты начала и возврата аренды в календаре');
   }
   if (!name) return showToast('Укажите ваше имя');
@@ -1261,13 +1295,142 @@ function renderReviews() {
 /* ---------- Admin Panel ---------- */
 function setAdminSubtab(sub) {
   state.adminSubtab = sub;
-  ['orders', 'kits', 'promos', 'texts'].forEach(t => {
-    document.getElementById('adm-sub-' + t).classList.toggle('active', sub === t);
-    document.getElementById('admin-' + t + '-panel').classList.toggle('hidden', sub !== t);
+  ['orders', 'tariffs', 'kits', 'promos', 'texts'].forEach(t => {
+    const btn = document.getElementById('adm-sub-' + t);
+    const panel = document.getElementById('admin-' + t + '-panel');
+    if (btn) btn.classList.toggle('active', sub === t);
+    if (panel) panel.classList.toggle('hidden', sub !== t);
   });
+  if (sub === 'tariffs') renderAdminTariffs();
   if (sub === 'kits') renderAdminKits();
   if (sub === 'promos') renderAdminPromos();
   if (sub === 'texts') renderAdminTexts();
+}
+
+function renderAdminTariffs() {
+  const box = document.getElementById('admin-tariffs-list');
+  box.innerHTML = state.tariffs.map((t, idx) => `
+    <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-weight:800;font-size:13.5px;">${escapeHtml(t.label)} (${t.days} дн.)</span>
+        <span class="badge ${t.active !== false ? 'badge-green' : 'badge-pink'}">${t.active !== false ? 'Активен' : 'Скрыт'}</span>
+      </div>
+      <div class="grid-2">
+        <div class="field-group">
+          <label class="field-label">Название</label>
+          <input id="tar-lbl-${idx}" type="text" class="input" value="${escapeHtml(t.label)}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label">Подпись</label>
+          <input id="tar-sub-${idx}" type="text" class="input" value="${escapeHtml(t.sub || '')}" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field-group">
+          <label class="field-label">Дней</label>
+          <input id="tar-days-${idx}" type="number" min="1" max="90" class="input" value="${Number(t.days)}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label">Цена ₽</label>
+          <input id="tar-price-${idx}" type="number" min="100" step="100" class="input" value="${Number(t.price)}" />
+        </div>
+      </div>
+      <div class="admin-actions">
+        <button type="button" class="act-btn ok" onclick="saveTariffRow(${idx})">Сохранить</button>
+        <button type="button" class="act-btn" onclick="toggleTariffActive(${idx})">${t.active !== false ? 'Скрыть' : 'Включить'}</button>
+        <button type="button" class="act-btn danger" onclick="deleteTariff(${idx})">Удалить</button>
+      </div>
+    </div>
+  `).join('');
+
+  // Живое превью автопересчёта промежуточных дней
+  const previewDays = [2, 3, 4, 5, 6, 7, 10, 14, 21, 30];
+  const minD = getMinRentalDays();
+  const lines = previewDays
+    .filter(d => d >= minD)
+    .map(d => `<b>${pluralDays(d)}</b>: ${calculateRentalPrice(d).toLocaleString('ru-RU')} ₽`);
+  document.getElementById('admin-tariffs-preview').innerHTML = lines.join(' · ');
+}
+
+function addTariffFromAdmin() {
+  const label = (document.getElementById('new-tariff-label').value || '').trim();
+  const sub = (document.getElementById('new-tariff-sub').value || '').trim();
+  const days = Number(document.getElementById('new-tariff-days').value || 0);
+  const price = Number(document.getElementById('new-tariff-price').value || 0);
+
+  if (!label) return showToast('Введите название тарифа');
+  if (days < 1 || days > 90) return showToast('Укажите срок от 1 до 90 дней');
+  if (price < 100) return showToast('Укажите цену в рублях');
+
+  state.tariffs.push({
+    id: 't_' + Date.now(),
+    label,
+    sub: sub || pluralDays(days),
+    days,
+    price,
+    active: true,
+  });
+  state.tariffs.sort((a, b) => Number(a.days) - Number(b.days));
+  document.getElementById('new-tariff-label').value = '';
+  document.getElementById('new-tariff-sub').value = '';
+  document.getElementById('new-tariff-days').value = '';
+  document.getElementById('new-tariff-price').value = '';
+  persistTariffs(`Тариф «${label}» добавлен!`);
+}
+
+function saveTariffRow(idx) {
+  const t = state.tariffs[idx];
+  if (!t) return;
+  const label = (document.getElementById(`tar-lbl-${idx}`).value || '').trim();
+  const sub = (document.getElementById(`tar-sub-${idx}`).value || '').trim();
+  const days = Number(document.getElementById(`tar-days-${idx}`).value || 0);
+  const price = Number(document.getElementById(`tar-price-${idx}`).value || 0);
+  if (!label || days < 1 || price < 100) return showToast('Проверьте название, дни и цену');
+
+  t.label = label;
+  t.sub = sub || pluralDays(days);
+  t.days = days;
+  t.price = price;
+  state.tariffs.sort((a, b) => Number(a.days) - Number(b.days));
+  persistTariffs(`Тариф «${label}» сохранён`);
+}
+
+function toggleTariffActive(idx) {
+  const t = state.tariffs[idx];
+  if (!t) return;
+  const activeCount = state.tariffs.filter(x => x.active !== false).length;
+  if (t.active !== false && activeCount <= 1) return showToast('Должен остаться хотя бы один активный тариф');
+  t.active = t.active === false;
+  persistTariffs(`Тариф «${t.label}»: ${t.active ? 'включён' : 'скрыт'}`);
+}
+
+function deleteTariff(idx) {
+  if (state.tariffs.length <= 1) return showToast('Нельзя удалить последний тариф');
+  const lbl = state.tariffs[idx].label;
+  state.tariffs.splice(idx, 1);
+  persistTariffs(`Тариф «${lbl}» удалён`);
+}
+
+async function persistTariffs(toastMsg) {
+  saveLocal('dobryi_tariffs', state.tariffs);
+  renderTariffs();
+  renderAdminTariffs();
+  updateSummary();
+  showToast(toastMsg);
+
+  if (CONFIG.API_URL) {
+    try {
+      await fetch(CONFIG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'saveTariffs',
+          tariffs: state.tariffs,
+          adminId: state.tgUser ? state.tgUser.id : 0,
+        }),
+      });
+    } catch (_) {}
+  }
 }
 
 function renderAdminTexts() {
@@ -1546,6 +1709,10 @@ async function syncFromBackend(showNotice) {
         state.kits = data.kits;
         saveLocal('dobryi_kits', state.kits);
       }
+      if (Array.isArray(data.tariffs) && data.tariffs.length) {
+        state.tariffs = data.tariffs;
+        saveLocal('dobryi_tariffs', state.tariffs);
+      }
       if (Array.isArray(data.promos) && data.promos.length) {
         state.promos = data.promos;
         saveLocal('dobryi_promos', state.promos);
@@ -1565,9 +1732,11 @@ async function syncFromBackend(showNotice) {
         state.orders = data.orders;
         saveLocal('dobryi_orders', state.orders);
       }
+      renderTariffs();
       renderKits();
       renderCalendar();
       renderReviews();
+      updateSummary();
       if (state.isAdmin) renderAdmin();
       if (showNotice) showToast('Синхронизировано с Google-таблицей');
     }
