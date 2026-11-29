@@ -348,19 +348,12 @@
           <button type="button" class="btn-secondary" style="padding:8px 10px;font-size:12px;" onclick="syncFromBackend(true)">Обновить</button>
         </div>
 
-        <div class="seg-4">
-          <button type="button" id="adm-sub-orders" class="seg-btn active" onclick="setAdminSubtab('orders')">
-            <div class="seg-title">Заказы</div>
-          </button>
-          <button type="button" id="adm-sub-kits" class="seg-btn" onclick="setAdminSubtab('kits')">
-            <div class="seg-title">Игры</div>
-          </button>
-          <button type="button" id="adm-sub-promos" class="seg-btn" onclick="setAdminSubtab('promos')">
-            <div class="seg-title">Промо</div>
-          </button>
-          <button type="button" id="adm-sub-texts" class="seg-btn" onclick="setAdminSubtab('texts')">
-            <div class="seg-title">Тексты</div>
-          </button>
+        <div class="filter-strip">
+          <button type="button" id="adm-sub-orders" class="filter-pill active" onclick="setAdminSubtab('orders')">Заказы</button>
+          <button type="button" id="adm-sub-tariffs" class="filter-pill" onclick="setAdminSubtab('tariffs')">Тарифы</button>
+          <button type="button" id="adm-sub-kits" class="filter-pill" onclick="setAdminSubtab('kits')">Игры</button>
+          <button type="button" id="adm-sub-promos" class="filter-pill" onclick="setAdminSubtab('promos')">Промо</button>
+          <button type="button" id="adm-sub-texts" class="filter-pill" onclick="setAdminSubtab('texts')">Тексты</button>
         </div>
 
         <!-- Admin Orders -->
@@ -368,6 +361,28 @@
           <div class="admin-stats" id="admin-stats"></div>
           <div class="filter-strip" id="admin-filters"></div>
           <div id="admin-orders-list" class="section"></div>
+        </div>
+
+        <!-- Admin Tariffs Editor -->
+        <div id="admin-tariffs-panel" class="section hidden">
+          <div class="card" style="display:flex;flex-direction:column;gap:9px;">
+            <div style="font-weight:800;font-size:14px;">Добавить новый тариф</div>
+            <div class="grid-2">
+              <input id="new-tariff-label" type="text" class="input" placeholder="Название (напр. 3 недели)" />
+              <input id="new-tariff-sub" type="text" class="input" placeholder="Подпись (напр. 21 день)" />
+            </div>
+            <div class="grid-2">
+              <input id="new-tariff-days" type="number" min="1" max="90" class="input" placeholder="Дней (напр. 21)" />
+              <input id="new-tariff-price" type="number" min="100" step="100" class="input" placeholder="Цена ₽ (напр. 16000)" />
+            </div>
+            <button type="button" class="btn-secondary" onclick="addTariffFromAdmin()">+ Добавить тариф</button>
+          </div>
+          <div id="admin-tariffs-list" class="section"></div>
+          <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+            <div style="font-weight:800;font-size:13px;color:var(--gold);">Автопересчёт «Своего срока»</div>
+            <div style="font-size:11.5px;color:var(--muted);">Все промежуточные дни между тарифами считаются автоматически:</div>
+            <div id="admin-tariffs-preview" style="font-size:12px;line-height:1.6;"></div>
+          </div>
         </div>
 
         <!-- Admin Kits Games Editor -->
