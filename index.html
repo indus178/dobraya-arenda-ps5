@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Аренда PlayStation 5 Slim · Добрая аренда</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <main>
+      <!-- ================= TAB 1: BOOKING ================= -->
+      <div id="view-book" class="section">
+        <!-- Hero Header -->
+        <div class="hero-card">
+          <img src="logo-sm.jpg" alt="Добрая аренда" class="brand-logo" />
+          <div class="hero-meta">
+            <div class="badges-row">
+              <span class="badge badge-gold">★ 5.0 на Авито</span>
+              <span class="badge badge-green">95% без залога</span>
+            </div>
+            <h1 class="hero-title">Аренда PlayStation 5 Slim</h1>
+            <p class="hero-sub">2 геймпада + GTA 6, FC 27, UFC 6 + 500+ игр · СПб</p>
+          </div>
+        </div>
+
+        <!-- Step 1: Duration -->
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">1. Срок аренды</span>
+            <span class="section-hint" id="selected-tariff-label">2 суток · 3 500 ₽</span>
+          </div>
+          <div class="tariff-grid" id="tariff-grid"></div>
+        </div>
+
+        <!-- Step 2: Console Kit -->
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">2. Комплект PS5 Slim</span>
+            <span class="section-hint" id="kits-free-counter">5 комплектов</span>
+          </div>
+          <div class="kits-list" id="kits-list"></div>
+
+          <!-- Extra Gamepads -->
+          <div class="card counter-row">
+            <div>
+              <div style="font-weight:800;font-size:13.5px;">Дополнительный геймпад</div>
+              <div style="font-size:11.5px;color:var(--muted);">В комплекте уже 2 шт · каждый доп. +500 ₽</div>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" onclick="changeExtraPads(-1)">−</button>
+              <span class="step-val" id="extra-pads-val">0</span>
+              <button type="button" class="step-btn" onclick="changeExtraPads(1)">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Calendar -->
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">3. Даты аренды</span>
+            <span class="section-hint" id="selected-dates-label">Не выбрано</span>
+          </div>
+          <div class="card">
+            <div class="cal-hint-bar" id="cal-hint-bar">
+              Нажмите дату начала (или 2 даты подряд, чтобы задать свой срок от 2 суток)
+            </div>
+            <div class="cal-header">
+              <button type="button" class="cal-nav-btn" onclick="shiftMonth(-1)">‹</button>
+              <div class="cal-month" id="cal-month-title"></div>
+              <button type="button" class="cal-nav-btn" onclick="shiftMonth(1)">›</button>
+            </div>
+            <div class="cal-weekdays">
+              <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+            </div>
+            <div class="cal-days" id="cal-days"></div>
+            <div id="cal-alt-box" class="cal-alt-alert hidden"></div>
+            <div class="cal-legend">
+              <span>Свободные даты видны сразу</span>
+              <span style="color:var(--red);text-decoration:line-through;opacity:0.75;">Занято</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4: Pickup or Delivery -->
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">4. Получение</span>
+            <span class="section-hint" id="delivery-price-label">Бесплатно</span>
+          </div>
+          <div class="seg-2">
+            <button type="button" id="btn-mode-pickup" class="seg-btn active" onclick="setDeliveryMode('pickup')">
+              <div class="seg-title">Самовывоз</div>
+              <div class="seg-sub">Беговая / Дыбенко · 0 ₽</div>
+            </button>
+            <button type="button" id="btn-mode-delivery" class="seg-btn" onclick="setDeliveryMode('delivery')">
+              <div class="seg-title">Доставка СПб</div>
+              <div class="seg-sub">Привезём и заберём</div>
+            </button>
+          </div>
+
+          <!-- Pickup points -->
+          <div id="pickup-box" class="card" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="field-label">Выберите удобную точку самовывоза</div>
+            <div class="seg-2">
+              <button type="button" id="pickup-begovaya" class="seg-btn active" onclick="setPickupPoint('м. Беговая')">
+                <div class="seg-title">м. Беговая</div>
+                <div class="seg-sub">Приморский р-н</div>
+              </button>
+              <button type="button" id="pickup-dybenko" class="seg-btn" onclick="setPickupPoint('м. Дыбенко')">
+                <div class="seg-title">м. Дыбенко</div>
+                <div class="seg-sub">Невский р-н</div>
+              </button>
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);">
+              Точный адрес и инструкцию пришлём сразу после подтверждения брони.
+            </div>
+          </div>
+
+          <!-- Delivery address form (food-delivery style) -->
+          <div id="delivery-box" class="card hidden" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="addr-street">Улица и номер дома в СПб / ЛО</label>
+              <input id="addr-street" type="text" class="input" autocomplete="off"
+                     placeholder="Например: Комендантский проспект, 12"
+                     oninput="onAddressInput(this.value)" />
+              <div id="addr-suggestions" class="suggestions-box hidden"></div>
+            </div>
+
+            <!-- Auto-detected zone chip -->
+            <div id="zone-detected-box" class="zone-result warn">
+              <div>
+                <div id="zone-detected-title" style="font-weight:800;font-size:12.5px;">Введите адрес для расчёта доставки</div>
+                <div id="zone-detected-sub" style="font-size:11px;color:var(--muted);">Цена указана сразу за привезти + забрать</div>
+              </div>
+              <button type="button" class="link-btn" onclick="toggleManualZone()">Выбрать район</button>
+            </div>
+
+            <div id="manual-zone-wrap" class="field-group hidden">
+              <label class="field-label" for="manual-zone-select">Район доставки (привезти + забрать)</label>
+              <select id="manual-zone-select" class="select" onchange="onManualZoneChange(this.value)"></select>
+            </div>
+
+            <div class="grid-4">
+              <div class="field-group">
+                <label class="field-label" for="addr-apt">Кв. / офис</label>
+                <input id="addr-apt" type="text" class="input" placeholder="45" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="addr-entrance">Подъезд</label>
+                <input id="addr-entrance" type="text" class="input" placeholder="2" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="addr-floor">Этаж</label>
+                <input id="addr-floor" type="text" class="input" placeholder="7" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="addr-intercom">Домофон</label>
+                <input id="addr-intercom" type="text" class="input" placeholder="45К" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="addr-comment">Комментарий курьеру</label>
+              <input id="addr-comment" type="text" class="input" placeholder="Вход со двора, позвонить за 30 минут" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 5: Client Contacts & Consent -->
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">5. Ваши данные</span>
+          </div>
+          <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="client-name">Ваше имя *</label>
+              <input id="client-name" type="text" class="input" placeholder="Как к вам обращаться" oninput="updateSummary()" />
+            </div>
+            <div class="grid-2">
+              <div class="field-group">
+                <label class="field-label" for="client-phone">Телефон *</label>
+                <input id="client-phone" type="tel" class="input" placeholder="+7 (999) 123-45-67" oninput="formatPhone(this)" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="client-tg">Ник в Telegram *</label>
+                <input id="client-tg" type="text" class="input" placeholder="@username" oninput="updateSummary()" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="promo-input">Промокод (скидка действует на аренду)</label>
+              <div class="promo-row">
+                <input id="promo-input" type="text" class="input" placeholder="Промокод" />
+                <button type="button" class="promo-apply-btn" onclick="applyPromoCode()">Применить</button>
+              </div>
+              <div id="promo-status" class="promo-status hidden"></div>
+            </div>
+
+            <label class="consent-row">
+              <input type="checkbox" id="consent-check" onchange="updateSummary()" />
+              <span>
+                Согласен(на) на обработку персональных данных в соответствии с
+                <button type="button" class="link-btn" onclick="openPrivacyModal(event)">Политикой конфиденциальности</button>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Summary + Submit -->
+        <div class="summary-card">
+          <div class="sum-line">
+            <span id="sum-kit-line">Комплект №1 · 2 суток</span>
+            <span id="sum-base-val">3 500 ₽</span>
+          </div>
+          <div class="sum-line hidden" id="sum-promo-row" style="color:var(--green);font-weight:700;">
+            <span id="sum-promo-line">Промокод</span>
+            <span id="sum-promo-val">-0 ₽</span>
+          </div>
+          <div class="sum-line hidden" id="sum-pads-row">
+            <span id="sum-pads-line">Доп. геймпады</span>
+            <span id="sum-pads-val">0 ₽</span>
+          </div>
+          <div class="sum-line">
+            <span id="sum-del-line">Самовывоз (м. Беговая)</span>
+            <span id="sum-del-val">0 ₽</span>
+          </div>
+          <div class="sum-line">
+            <span>Залог</span>
+            <span style="color:var(--green);font-weight:700;">Без залога в 95% случаев</span>
+          </div>
+          <div class="sum-total">
+            <span>Итого к оплате</span>
+            <span class="sum-total-val" id="sum-total-val">3 500 ₽</span>
+          </div>
+        </div>
+
+        <button type="button" id="submit-btn" class="btn-primary" onclick="submitBooking()">
+          Отправить заявку на бронь
+        </button>
+        <div style="text-align:center;font-size:11.5px;color:var(--muted);">
+          Оплата при получении · Даты закрепляются после подтверждения менеджером
+        </div>
+      </div>
+
+      <!-- ================= TAB 2: REVIEWS ================= -->
+      <div id="view-reviews" class="section hidden">
+        <div class="hero-card" style="justify-content:space-between;">
+          <div>
+            <div class="badge badge-gold" style="margin-bottom:6px;">Реальные отзывы с Авито</div>
+            <div style="font-size:26px;font-weight:900;line-height:1;">5.0 <span style="color:var(--gold);font-size:20px;">★★★★★</span></div>
+            <div style="font-size:12px;color:var(--muted);margin-top:4px;">Подтверждённые сделки · Санкт-Петербург</div>
+          </div>
+          <img src="logo-sm.jpg" alt="Добрая аренда" class="brand-logo" style="width:56px;height:56px;" />
+        </div>
+        <div id="reviews-list" class="section"></div>
+      </div>
+
+      <!-- ================= TAB 3: CONTACTS ================= -->
+      <div id="view-contacts" class="section hidden">
+        <div class="hero-card">
+          <img src="logo-sm.jpg" alt="Добрая аренда" class="brand-logo" />
+          <div>
+            <h2 class="hero-title">Наши контакты</h2>
+            <p class="hero-sub">Отвечаем быстро каждый день. Пишите или звоните по любым вопросам!</p>
+          </div>
+        </div>
+
+        <div class="contact-card">
+          <div class="contact-top">
+            <div>
+              <div class="contact-name">Данил</div>
+              <div class="contact-role">@indusD · +7 (931) 999-66-20</div>
+            </div>
+            <span class="badge badge-pink">м. Беговая</span>
+          </div>
+          <div class="grid-2">
+            <a class="btn-secondary" href="https://t.me/indusD" target="_blank" rel="noopener">Написать в Telegram</a>
+            <a class="btn-secondary" href="tel:+79319996620">Позвонить</a>
+          </div>
+        </div>
+
+        <div class="contact-card">
+          <div class="contact-top">
+            <div>
+              <div class="contact-name">Олег</div>
+              <div class="contact-role">@Big_chel · +7 (931) 000-70-80</div>
+            </div>
+            <span class="badge badge-blue">м. Дыбенко</span>
+          </div>
+          <div class="grid-2">
+            <a class="btn-secondary" href="https://t.me/Big_chel" target="_blank" rel="noopener">Написать в Telegram</a>
+            <a class="btn-secondary" href="tel:+79310007080">Позвонить</a>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:800;font-size:14px;">Условия аренды</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.55;">
+            • В комплекте: PS5 Slim, 2 геймпада DualSense, HDMI, кабель питания, Type-C, кейс для переноски.<br/>
+            • На всех консолях подписки PS Plus Deluxe + EA Play (500+ игр) и заранее установленные хиты.<br/>
+            • После быстрой проверки сдаём без залога в 95% случаев.<br/>
+            • Самовывоз у м. Беговая или м. Дыбенко (точный адрес приходит после подтверждения брони).<br/>
+            • Доставка по СПб и ближайшим пригородам (цена включает привоз и забор).
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= TAB 4: ADMIN (ONLY DANYA & OLEG) ================= -->
+      <div id="view-admin" class="section hidden">
+        <div class="hero-card" style="justify-content:space-between;">
+          <div>
+            <div class="badge badge-pink" style="margin-bottom:5px;">Доступ: Данил и Олег</div>
+            <div class="hero-title">Управление арендой</div>
+            <div class="hero-sub">Заявки, активные аренды и игры комплектов</div>
+          </div>
+          <button type="button" class="btn-secondary" style="padding:8px 10px;font-size:12px;" onclick="syncFromBackend(true)">Обновить</button>
+        </div>
+
+        <div class="seg-3">
+          <button type="button" id="adm-sub-orders" class="seg-btn active" onclick="setAdminSubtab('orders')">
+            <div class="seg-title">Заказы</div>
+          </button>
+          <button type="button" id="adm-sub-kits" class="seg-btn" onclick="setAdminSubtab('kits')">
+            <div class="seg-title">Игры</div>
+          </button>
+          <button type="button" id="adm-sub-promos" class="seg-btn" onclick="setAdminSubtab('promos')">
+            <div class="seg-title">Промокоды</div>
+          </button>
+        </div>
+
+        <!-- Admin Orders -->
+        <div id="admin-orders-panel" class="section">
+          <div class="admin-stats" id="admin-stats"></div>
+          <div class="filter-strip" id="admin-filters"></div>
+          <div id="admin-orders-list" class="section"></div>
+        </div>
+
+        <!-- Admin Kits Games Editor -->
+        <div id="admin-kits-panel" class="section hidden">
+          <div id="admin-kits-editor" class="section"></div>
+        </div>
+
+        <!-- Admin Promo Codes Editor -->
+        <div id="admin-promos-panel" class="section hidden">
+          <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="font-weight:800;font-size:14px;">Добавить промокод</div>
+            <div class="grid-2">
+              <input id="new-promo-code" type="text" class="input" placeholder="Код (напр. GTA6)" style="text-transform:uppercase;" />
+              <input id="new-promo-pct" type="number" min="1" max="90" class="input" placeholder="Скидка %" value="10" />
+            </div>
+            <button type="button" class="btn-secondary" onclick="addPromoFromAdmin()">+ Добавить промокод</button>
+          </div>
+          <div id="admin-promos-list" class="section"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button type="button" id="nav-book" class="nav-btn active" onclick="switchTab('book')">
+        <span class="nav-icon">🎮</span>
+        <span>Бронь</span>
+      </button>
+      <button type="button" id="nav-reviews" class="nav-btn" onclick="switchTab('reviews')">
+        <span class="nav-icon">⭐</span>
+        <span>Отзывы</span>
+      </button>
+      <button type="button" id="nav-contacts" class="nav-btn" onclick="switchTab('contacts')">
+        <span class="nav-icon">📞</span>
+        <span>Контакты</span>
+      </button>
+      <button type="button" id="nav-admin" class="nav-btn hidden" onclick="switchTab('admin')">
+        <span class="nav-icon">🔐</span>
+        <span>Админ</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" onclick="closeModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div id="modal-title" style="font-size:16px;font-weight:900;"></div>
+        <button type="button" class="cal-nav-btn" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-body" style="font-size:13px;color:var(--muted);line-height:1.55;"></div>
+      <button type="button" class="btn-primary" onclick="closeModal()">Понятно</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
