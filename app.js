@@ -1146,7 +1146,7 @@ async function submitClientReview() {
     if (review.rating >= 4) {
       window._lastSubmittedReviewText = review.text;
       const avitoBtn = CONFIG.AVITO_URL
-        ? `<a class="btn-secondary" href="${CONFIG.AVITO_URL}" target="_blank" rel="noopener">Открыть наш профиль Авито</a>`
+        ? `<a class="btn-secondary" href="${CONFIG.AVITO_URL}" target="_blank" rel="noopener">🔗 Оставить отзыв на Авито</a>`
         : '';
       openModal(
         'Спасибо за отзыв! 🎉',
@@ -1156,11 +1156,10 @@ async function submitClientReview() {
             <div class="card" style="border-color:rgba(255,196,46,0.45);background:rgba(255,196,46,0.08);display:flex;flex-direction:column;gap:8px;">
               <div style="font-weight:900;font-size:14px;color:var(--gold);">🎁 Скидка −10% на следующий заказ!</div>
               <div style="font-size:12.5px;color:var(--text);line-height:1.45;">
-                Продублируйте этот же отзыв у нас на <b>Авито</b> и пришлите скрин менеджеру — подарим скидку <b>−10%</b> на следующую аренду!
+                Продублируйте этот же отзыв у нас на <b>Авито</b> — подарим вам личный промокод <b>−10%</b> на следующую аренду!
               </div>
               <button type="button" class="btn-secondary" onclick="copyLastReviewText()">📋 Скопировать текст моего отзыва</button>
               ${avitoBtn}
-              <a class="btn-secondary" href="https://t.me/indusD" target="_blank" rel="noopener">💬 Отправить скрин Данилу (@indusD)</a>
             </div>
           </div>
         `
