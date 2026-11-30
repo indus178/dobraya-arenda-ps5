@@ -891,11 +891,11 @@ function renderDetectedZone() {
 /* ---------- Summary & Validation ---------- */
 function formatPhone(input) {
   let digits = input.value.replace(/\D/g, '');
-  if (digits.startsWith('8')) digits = '7' + digits.slice(1);
-  if (digits.length > 0 && !digits.startsWith('7')) digits = '7' + digits;
+  if (digits.startsWith('7')) digits = '8' + digits.slice(1);
+  if (digits.length > 0 && !digits.startsWith('8')) digits = '8' + digits;
   digits = digits.slice(0, 11);
   let res = '';
-  if (digits.length > 0) res = '+' + digits[0];
+  if (digits.length > 0) res = digits[0];
   if (digits.length > 1) res += ' (' + digits.slice(1, 4);
   if (digits.length >= 4) res += ') ' + digits.slice(4, 7);
   if (digits.length >= 7) res += '-' + digits.slice(7, 9);
